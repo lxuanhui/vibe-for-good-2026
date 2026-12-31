@@ -25,8 +25,8 @@ single uint8 band, values `1` (peat dominated), `2` (peat in soil mosaic),
 `STATISTICS_MINIMUM/MAXIMUM` of 1/2, not a real third class). Its `.tfw`
 world file gives a plain axis-aligned affine transform (no rotation terms)
 -- because the projection is already unprojected WGS84, pixel<->lon/lat is
-linear arithmetic, so this module reads the TIFF with Pillow (already a
-transitive dependency here) and does its own affine math, rather than
+linear arithmetic, so this module reads the TIFF with imagecodecs
+and does its own affine math, rather than
 pulling in rasterio/GDAL for a raster this simple. The `.tfw` values are
 written with a comma decimal separator (a German GIS tool's locale), hence
 `_parse_world_file`'s `.replace(",", ".")`.
@@ -70,17 +70,12 @@ import zipfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+import imagecodecs
 import numpy as np
-from PIL import Image
 
 from data_pipeline.clustering.firms_clustering import FireEvent
 from data_pipeline.common.http import SESSION
 from data_pipeline.config import INDONESIA_BBOX, OUTPUT_DIR
-
-# A single ~550MP scientific raster decoded from a trusted, hard-coded
-# research-institute URL -- not user-supplied imagery, so Pillow's
-# decompression-bomb guard would only get in the way here.
-Image.MAX_IMAGE_PIXELS = None
 
 DOWNLOAD_URL = "https://nextcloud.uni-greifswald.de/index.php/s/s7Ln5QKxdQG5aaA/download"
 OUTER_ZIP_MEMBER = "GLOpeat_GPA22WGS_2cl_1x1km.zip"
@@ -178,7 +173,10 @@ def _download_and_crop_indonesia() -> PeatRaster:
     transform = _parse_world_file(tfw_text)
     pixel_size = transform["pixel_size_x"]  # == -pixel_size_y for this square-pixel product
 
-    full = np.array(Image.open(io.BytesIO(tif_bytes)))  # uint8, shape (rows, cols)
+    # Keep the original class indices, including 255 for nodata.
+    full = imagecodecs.tiff_decode(tif_bytes, asrgb=False)
+    if full.ndim != 2 or full.dtype != np.uint8:
+        raise ValueError("Expected a single-band 8-bit peat raster")
     rows, cols = full.shape
 
     west, south, east, north = INDONESIA_BBOX
