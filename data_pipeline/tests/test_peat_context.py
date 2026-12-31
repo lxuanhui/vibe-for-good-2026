@@ -1,7 +1,13 @@
+import io
+import zipfile
+from unittest.mock import Mock
+
+import imagecodecs
 import numpy as np
 import pytest
 
 from data_pipeline.clustering.firms_clustering import FireEvent
+from data_pipeline.enrichment import peat_context
 from data_pipeline.enrichment.peat_context import (
     NON_INFERENCE_LIMITATION,
     NON_PEAT,
@@ -223,3 +229,20 @@ def test_to_evidence_objects_skips_none_metrics():
     # the cached crop -- only the always-present direct_intersection object.
     assert len(objects) == 1
     assert objects[0]["type"] == "peat_intersection"
+
+
+def test_download_preserves_compressed_tiff_class_indices(monkeypatch):
+    pixels = np.array([[1, 2, 255], [2, 1, 1]], dtype=np.uint8)
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as archive:
+        archive.writestr(
+            peat_context.INNER_TIF_MEMBER,
+            imagecodecs.tiff_encode(pixels, photometric="minisblack", compression="lzw"),
+        )
+        archive.writestr(peat_context.INNER_TFW_MEMBER, "0,01\n0\n0\n-0,01\n110\n0")
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w") as archive:
+        archive.writestr(peat_context.OUTER_ZIP_MEMBER, inner.getvalue())
+    monkeypatch.setattr(peat_context.SESSION, "get", Mock(return_value=Mock(content=outer.getvalue())))
+    raster = peat_context._download_and_crop_indonesia()
+    np.testing.assert_array_equal(raster.array, pixels)
