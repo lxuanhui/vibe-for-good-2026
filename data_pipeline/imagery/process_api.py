@@ -35,7 +35,6 @@ Docs: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Process.htm
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import math
 from dataclasses import dataclass
@@ -43,7 +42,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+import imagecodecs
+import numpy as np
 
 GENERATOR_VERSION = "cdse-process-imagery-v1"
 
@@ -291,18 +291,14 @@ def asset_id(event_id: str, sensor: str, position: str) -> str:
     return f"IMG_{event_id}_{RECIPES[sensor].recipe_id}_{position}"
 
 
-def coverage_fraction(image_bytes: bytes) -> float:
-    """Share of pixels that are not pure black, i.e. that carried data."""
-    with Image.open(io.BytesIO(image_bytes)) as image:
-        grey = image.convert("L")
-        histogram = grey.histogram()
-    total = sum(histogram)
-    return 0.0 if total == 0 else 1.0 - histogram[0] / total
-
-
-def image_size(image_bytes: bytes) -> tuple[int, int]:
-    with Image.open(io.BytesIO(image_bytes)) as image:
-        return image.size
+def jpeg_metrics(image_bytes: bytes) -> tuple[int, int, float]:
+    """Return width, height and the fraction of pixels with nonzero luma."""
+    rgb = imagecodecs.jpeg8_decode(image_bytes, outcolorspace="RGB")
+    height, width = rgb.shape[:2]
+    # Rounded BT.601 luminance, preserving the original grayscale threshold.
+    luma = rgb @ np.array([19595, 38470, 7471], dtype=np.uint32)
+    coverage = np.count_nonzero(luma >= 32768) / luma.size
+    return width, height, coverage
 
 
 def manifest_entry(
