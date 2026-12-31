@@ -8,12 +8,12 @@ picture from some other date.
 
 from __future__ import annotations
 
-import io
 import json
 from types import SimpleNamespace
 
+import imagecodecs
+import numpy as np
 import pytest
-from PIL import Image
 
 from data_pipeline import generate_processed_imagery as generator
 from data_pipeline.imagery import process_api
@@ -52,9 +52,13 @@ def scene_evidence(
 
 
 def jpeg(fill: int, size: int = process_api.OUTPUT_PX) -> bytes:
-    buffer = io.BytesIO()
-    Image.new("RGB", (size, size), (fill, fill, fill)).save(buffer, format="JPEG")
-    return buffer.getvalue()
+    return imagecodecs.jpeg8_encode(np.full((size, size, 3), fill, dtype=np.uint8))
+
+
+def test_jpeg_metrics_preserve_width_height_and_partial_coverage():
+    pixels = np.zeros((16, 32, 3), dtype=np.uint8)
+    pixels[:, 16:] = 255
+    assert process_api.jpeg_metrics(imagecodecs.jpeg8_encode(pixels)) == (32, 16, 0.5)
 
 
 class FakeSession:
