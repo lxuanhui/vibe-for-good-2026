@@ -7,5 +7,5 @@ requests-cache>=1.4.0
 retry-requests>=2.0
 python-dotenv>=1.2.5
 truststore>=0.10.5
-Pillow>=12.3.0
+imagecodecs>=2026.11.11
 h5py>=3.16.0

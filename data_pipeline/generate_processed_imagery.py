@@ -112,7 +112,7 @@ def render_scene(
     folder.mkdir(parents=True, exist_ok=True)
     try:
         image = client.render(request)
-        coverage = process_api.coverage_fraction(image)
+        width, height, coverage = process_api.jpeg_metrics(image)
         if coverage < process_api.MIN_COVERAGE_FRACTION:
             raise process_api.ProcessApiError(
                 200,
@@ -130,7 +130,6 @@ def render_scene(
             stale.unlink(missing_ok=True)
         return "missing"
 
-    width, height = process_api.image_size(image)
     if (width, height) != (process_api.OUTPUT_PX, process_api.OUTPUT_PX):
         raise RuntimeError(
             f"{event_id} {slug}: API returned {width}x{height}, expected {process_api.OUTPUT_PX} square"
